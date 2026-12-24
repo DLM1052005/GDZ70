@@ -1,0 +1,80 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Скачать репозиторий
+        uses: actions/checkout@v4
+
+      - name: Установить Java 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Создать debug.keystore для подписания
+        run: |
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Создать правильную заглушку google-services.json
+        run: |
+          echo '{
+            "project_info": {
+              "project_number": "123456789",
+              "firebase_url": "https://dummy.firebaseio.com",
+              "project_id": "dummy-project",
+              "storage_bucket": "dummy-project.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:123456789:android:abcdef123456",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.gdzportal.vbmxql"
+                  }
+                },
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyDummyApiKeyForBuildWithoutErrors12345"
+                  }
+                ],
+                "oauth_client": [],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }' > app/google-services.json
+
+      - name: Настроить и запустить Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Подготовить .env из GitHub Secrets
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -n "$OPENROUTER_API_KEY" ]; then
+            printf 'OPENROUTER_API_KEY=%s\n' "$OPENROUTER_API_KEY" > .env
+            echo "OPENROUTER_API_KEY загружен из GitHub Secrets."
+          else
+            echo "::warning::Секрет OPENROUTER_API_KEY не задан в Settings -> Secrets and variables -> Actions. ИИ-чат в APK без ключа работать не будет."
+          fi
+
+      - name: Собрать Debug APK
+        run: gradle assembleDebug
+
+      - name: Загрузить готовый APK в Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Carbon0s-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
