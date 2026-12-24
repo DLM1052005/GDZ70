@@ -44,7 +44,13 @@ jobs:
             SRC_DIR="${TOP_ENTRIES[0]}"
           fi
 
-          rm -rf "$SRC_DIR/.github/workflows/unpack.yml"
+          # Сохраняем workflow из архива во временную папку вне .github/workflows,
+          # чтобы GITHUB_TOKEN не заблокировал пуш из-за отсутствия scope `workflows`.
+          if [ -d "$SRC_DIR/.github/workflows" ]; then
+            mkdir -p _extracted_workflows
+            cp -r "$SRC_DIR/.github/workflows/." _extracted_workflows/
+            rm -rf "$SRC_DIR/.github/workflows"
+          fi
 
           if command -v rsync >/dev/null 2>&1; then
             rsync -a --exclude='.git' "$SRC_DIR"/ ./
@@ -73,15 +79,24 @@ jobs:
           for p in targets:
               if p.exists():
                   text = p.read_text(encoding="utf-8", errors="ignore")
-                  # Заменяем типовые парольные строки/URI Aiven на плейсхолдер
                   text = re.sub(r'(AVNS_[A-Za-z0-9_-]+)', 'REPLACE_AIVEN_PASSWORD', text)
                   p.write_text(text, encoding="utf-8")
           PY
+
+      - name: Upload extracted workflows as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extracted-workflows
+          path: _extracted_workflows/
+          if-no-files-found: ignore
 
       - name: Commit and push unpacked files
         shell: bash
         run: |
           set -euo pipefail
+          rm -rf _extracted_workflows
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
