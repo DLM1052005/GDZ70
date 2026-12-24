@@ -1,0 +1,6 @@
+{
+  "name": "GDZai",
+  "description": "GDZai — учебный ИИ-помощник, решение задач по фото и голосу, графики и подписки.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
