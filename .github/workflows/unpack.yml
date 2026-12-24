@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       zip_file:
-        description: "Имя архива в репозитории"
+        description: "Имя архива в корне репозитория"
         required: true
         default: "gdz70-main.zip"
       delete_zip:
@@ -33,21 +33,27 @@ jobs:
             exit 1
           fi
 
+          rm -rf _unpack_tmp
           mkdir -p _unpack_tmp
           unzip -q "$ZIP_NAME" -d _unpack_tmp
 
-          # Если внутри архива лежит одна папка верхнего уровня (типично для *-main.zip),
-          # переносим её содержимое в корень; иначе — всё содержимое _unpack_tmp.
+          shopt -s dotglob nullglob
           TOP_ENTRIES=(_unpack_tmp/*)
+          SRC_DIR="_unpack_tmp"
           if [ "${#TOP_ENTRIES[@]}" -eq 1 ] && [ -d "${TOP_ENTRIES[0]}" ]; then
-            shopt -s dotglob nullglob
-            mv "${TOP_ENTRIES[0]}"/* ./
-            rmdir "${TOP_ENTRIES[0]}"
-          else
-            shopt -s dotglob nullglob
-            mv _unpack_tmp/* ./
+            SRC_DIR="${TOP_ENTRIES[0]}"
           fi
-          rmdir _unpack_tmp
+
+          # Не затираем этот workflow-файл при слиянии, если архив содержит .github
+          rm -rf "$SRC_DIR/.github/workflows/unpack.yml"
+
+          if command -v rsync >/dev/null 2>&1; then
+            rsync -a --exclude='.git' "$SRC_DIR"/ ./
+          else
+            cp -rT "$SRC_DIR" ./
+          fi
+
+          rm -rf _unpack_tmp
 
           if [ "${{ inputs.delete_zip }}" = "true" ]; then
             rm -f "$ZIP_NAME"
