@@ -1,0 +1,70 @@
+name: Unpack ZIP once
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_file:
+        description: "Имя архива в репозитории"
+        required: true
+        default: "gdz70-main.zip"
+      delete_zip:
+        description: "Удалить архив после распаковки (true/false)"
+        required: true
+        default: "true"
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_NAME="${{ inputs.zip_file }}"
+
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "Файл $ZIP_NAME не найден"
+            exit 1
+          fi
+
+          mkdir -p _unpack_tmp
+          unzip -q "$ZIP_NAME" -d _unpack_tmp
+
+          # Если внутри архива лежит одна папка верхнего уровня (типично для *-main.zip),
+          # переносим её содержимое в корень; иначе — всё содержимое _unpack_tmp.
+          TOP_ENTRIES=(_unpack_tmp/*)
+          if [ "${#TOP_ENTRIES[@]}" -eq 1 ] && [ -d "${TOP_ENTRIES[0]}" ]; then
+            shopt -s dotglob nullglob
+            mv "${TOP_ENTRIES[0]}"/* ./
+            rmdir "${TOP_ENTRIES[0]}"
+          else
+            shopt -s dotglob nullglob
+            mv _unpack_tmp/* ./
+          fi
+          rmdir _unpack_tmp
+
+          if [ "${{ inputs.delete_zip }}" = "true" ]; then
+            rm -f "$ZIP_NAME"
+          fi
+
+      - name: Commit and push unpacked files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --staged --quiet; then
+            echo "Нет изменений для коммита"
+            exit 0
+          fi
+
+          git commit -m "Unpack ${{ inputs.zip_file }}"
+          git push
